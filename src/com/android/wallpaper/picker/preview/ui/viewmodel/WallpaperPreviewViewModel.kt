@@ -662,19 +662,6 @@ constructor(
     val disableApplyWallpaperSelectionCheckBox: Flow<Boolean> =
         suggestedWallpaperDestination.map { it != null }
 
-    val onNextButtonClicked: Flow<(() -> Unit)?> =
-        combine(isSetWallpaperButtonEnabled, suggestedWallpaperDestination, ::Pair).map {
-            (enabledSet, dest) ->
-            if (enabledSet) {
-                {
-                    val screens = dest?.toScreens() ?: WallpaperDestination.BOTH.toScreens()
-                    initSetWallpaperDialogScreenSelected(screens)
-                    setApplyWallpaperPreviewSelectedTab(smallPreviewSelectedTab.value)
-                    _currentPreviewScreen.value = PreviewScreen.APPLY_WALLPAPER
-                }
-            } else null
-        }
-
     /**
      * Initializes the UI state needed to open the "apply wallpaper" screen directly, skipping the
      * small preview scene. Used when the wallpaper is directly applicable (gradient / solid /
@@ -711,38 +698,81 @@ constructor(
             onApplyLiveWallpaper,
         ) { wallpaper, fullResWallpaperViewModel, selectedScreens, onApplyLiveWallpaper ->
             {
-                _isSetWallpaperProgressBarVisible.value = true
-                val destination = selectedScreens.getDestination()
-                _showSetWallpaperDialog.value = false
-                when (wallpaper) {
-                    is StaticWallpaperModel ->
-                        fullResWallpaperViewModel?.let {
-                            interactor.setStaticWallpaper(
-                                setWallpaperEntryPoint = wallpaperEntryPoint,
-                                destination = destination,
-                                wallpaperModel = wallpaper,
-                                bitmap = it.rawWallpaperBitmap,
-                                wallpaperSize = it.rawWallpaperSize,
-                                asset = it.asset,
-                                fullPreviewCropModels =
-                                    if (it.fullPreviewCropModels.isNullOrEmpty()) {
-                                        staticWallpaperPreviewViewModel.fullPreviewCropModels
-                                    } else {
-                                        it.fullPreviewCropModels
-                                    },
-                            )
-                        }
-                    is LiveWallpaperModel -> {
-                        interactor.setLiveWallpaper(
-                            setWallpaperEntryPoint = wallpaperEntryPoint,
-                            destination = destination,
-                            wallpaperModel = wallpaper,
-                            onApplyLiveWallpaper = onApplyLiveWallpaper,
-                        )
-                    }
-                }
+                applyWallpaper(
+                    wallpaper = wallpaper,
+                    fullResWallpaperViewModel = fullResWallpaperViewModel,
+                    selectedScreens = selectedScreens,
+                    onApplyLiveWallpaper = onApplyLiveWallpaper,
+                )
             }
         }
+
+    /**
+     * Click handler for the "next page" button on the small preview screen. Instead of
+     * transitioning to the apply wallpaper confirmation screen, it applies the current
+     * wallpaper directly with both the lock screen and the home screen selected by default.
+     */
+    val onNextButtonClicked: Flow<(suspend () -> Unit)?> =
+        combine(
+            isSetWallpaperButtonEnabled,
+            wallpaper,
+            staticWallpaperPreviewViewModel.fullResWallpaperViewModel,
+            onApplyLiveWallpaper,
+        ) { enabled, model, fullResWallpaperViewModel, applyLiveWallpaper ->
+            if (enabled && model != null) {
+                {
+                    // Both the lock screen and the home screen are selected by default.
+                    val screens = WallpaperDestination.BOTH.toScreens()
+                    initSetWallpaperDialogScreenSelected(screens)
+                    applyWallpaper(
+                        wallpaper = model,
+                        fullResWallpaperViewModel = fullResWallpaperViewModel,
+                        selectedScreens = screens,
+                        onApplyLiveWallpaper = applyLiveWallpaper,
+                    )
+                }
+            } else {
+                null
+            }
+        }
+
+    private suspend fun applyWallpaper(
+        wallpaper: WallpaperModel,
+        fullResWallpaperViewModel: FullResWallpaperViewModel?,
+        selectedScreens: Set<Screen>,
+        onApplyLiveWallpaper: ((destination: WallpaperDestination) -> WallpaperDescription?)?,
+    ) {
+        _isSetWallpaperProgressBarVisible.value = true
+        val destination = selectedScreens.getDestination()
+        _showSetWallpaperDialog.value = false
+        when (wallpaper) {
+            is StaticWallpaperModel ->
+                fullResWallpaperViewModel?.let {
+                    interactor.setStaticWallpaper(
+                        setWallpaperEntryPoint = wallpaperEntryPoint,
+                        destination = destination,
+                        wallpaperModel = wallpaper,
+                        bitmap = it.rawWallpaperBitmap,
+                        wallpaperSize = it.rawWallpaperSize,
+                        asset = it.asset,
+                        fullPreviewCropModels =
+                            if (it.fullPreviewCropModels.isNullOrEmpty()) {
+                                staticWallpaperPreviewViewModel.fullPreviewCropModels
+                            } else {
+                                it.fullPreviewCropModels
+                            },
+                    )
+                }
+            is LiveWallpaperModel -> {
+                interactor.setLiveWallpaper(
+                    setWallpaperEntryPoint = wallpaperEntryPoint,
+                    destination = destination,
+                    wallpaperModel = wallpaper,
+                    onApplyLiveWallpaper = onApplyLiveWallpaper,
+                )
+            }
+        }
+    }
 
     private fun Set<Screen>.getDestination(): WallpaperDestination {
         return if (containsAll(Screen.entries)) {

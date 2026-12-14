@@ -72,7 +72,6 @@ import com.android.wallpaper.model.Screen.LOCK_SCREEN
 import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment
 import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment.Elements
-import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment.Scenes
 import com.android.wallpaper.picker.preview.ui.view.previewpager.FoldablePreviewPager
 import com.android.wallpaper.picker.preview.ui.view.previewpager.SinglePreviewPager
 import com.android.wallpaper.picker.preview.ui.viewmodel.Action.CUSTOMIZE
@@ -168,7 +167,7 @@ fun ContentScope.SmallWallpaperPreviewScene(
         SmallPreviewTopToolbar(
             viewModel = viewModel,
             modifier = Modifier.element(Elements.SmallPreviewTopToolbar),
-            sceneState = sceneState,
+            onFinishActivity = onFinishActivity,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -331,15 +330,15 @@ fun ContentScope.SmallWallpaperPreviewScene(
 @Composable
 private fun SmallPreviewTopToolbar(
     viewModel: WallpaperPreviewViewModel,
-    sceneState: MutableSceneTransitionLayoutState,
     modifier: Modifier,
+    onFinishActivity: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
 
     val isNextButtonVisible: Boolean by
         viewModel.isSetWallpaperButtonVisible.collectAsStateWithLifecycle(false)
-    val onNextButtonClicked: (() -> Unit)? by
+    val onNextButtonClicked: (suspend () -> Unit)? by
         viewModel.onNextButtonClicked.collectAsStateWithLifecycle(null)
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     Row(
@@ -384,11 +383,15 @@ private fun SmallPreviewTopToolbar(
                             .semantics { testTagsAsResourceId = true }
                             .testTag(NEXT_BUTTON_TEST_RES_ID),
                     onClick = {
-                        onNextButtonClicked?.invoke()
-                        sceneState.setTargetScene(
-                            Scenes.ApplyWallpaper,
-                            animationScope = coroutineScope,
-                        )
+                        // The "next page" button applies the current wallpaper directly (with
+                        // both the lock screen and the home screen selected by default), so it
+                        // no longer transitions to the apply wallpaper scene.
+                        if (onNextButtonClicked != null) {
+                            coroutineScope.launch {
+                                onNextButtonClicked?.invoke()
+                                onFinishActivity()
+                            }
+                        }
                     },
                     colors =
                         ButtonDefaults.buttonColors(
