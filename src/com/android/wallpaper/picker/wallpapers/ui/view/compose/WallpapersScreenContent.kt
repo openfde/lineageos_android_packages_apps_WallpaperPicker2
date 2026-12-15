@@ -147,7 +147,11 @@ fun WallpapersScreenContent(
     var expanded by remember { mutableStateOf(true) }
     val horizontalPadding = dimensionResource(R.dimen.grid_item_start)
 
-    val columnCount = rememberColumnCount()
+    val baseColumnCount = rememberColumnCount()
+    // Collections such as the built-in gradient / solid color ones render their (square) items
+    // at half the regular size, which means twice as many columns in the grid.
+    val columnCount =
+        if (viewModel.useSmallItemGrid) baseColumnCount * 2 else baseColumnCount
 
     Column(
         modifier =

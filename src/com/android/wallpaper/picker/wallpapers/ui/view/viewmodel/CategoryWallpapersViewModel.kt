@@ -105,7 +105,8 @@ constructor(
             categoryWallpapersInteractor.selectedCategoryWallpapers,
             categoryWallpapersInteractor.categoryTitle,
             categoryWallpapersInteractor.isRotationEnabled,
-        ) { wallpapers, title, isRotationEnabled ->
+            categoryWallpapersInteractor.categoryCollectionId,
+        ) { wallpapers, title, isRotationEnabled, collectionId ->
             if (DEBUG) {
                 Log.d(TAG, "WallpaperModels: ${wallpapers.size}")
             }
@@ -257,6 +258,7 @@ constructor(
 
             return@combine CategoryWallpapersContentViewModel(
                 rotationEnabled = isRotationEnabled,
+                useSmallItemGrid = collectionId in SMALL_ITEM_GRID_COLLECTION_IDS,
                 isNewUIEnabled = isNewUIEnabled,
                 onRotationStart = { startRotation() },
                 onShowRotationDialog = { onRotationStartClick() },
@@ -398,5 +400,11 @@ constructor(
         const val DEFAULT_GROUP = "default_group"
 
         const val MIN_THUMBNAILS_RESIZE_GRID: Int = 8
+
+        /**
+         * Collection ids (see `res/xml/wallpapers.xml`) whose grid items are rendered at half
+         * the regular size: the built-in gradient and solid color collections.
+         */
+        private val SMALL_ITEM_GRID_COLLECTION_IDS = setOf("builtin_gradient", "builtin_solid")
     }
 }
