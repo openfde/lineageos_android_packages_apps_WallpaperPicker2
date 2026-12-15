@@ -47,7 +47,6 @@ import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.model.ImageWallpaperInfo
 import com.android.wallpaper.model.Screen
-import com.android.wallpaper.module.MultiPanesChecker
 import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.AppbarFragment
 import com.android.wallpaper.picker.MyPhotosStarter
@@ -55,13 +54,11 @@ import com.android.wallpaper.picker.category.ui.binder.BannerProvider
 import com.android.wallpaper.picker.category.ui.binder.CategoriesBinder
 import com.android.wallpaper.picker.category.ui.view.providers.IndividualPickerFactory
 import com.android.wallpaper.picker.category.ui.viewmodel.CategoriesViewModel
-import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
-import com.android.wallpaper.picker.customization.shared.model.CategoryType
-import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
 import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
 import com.android.wallpaper.picker.data.WallpaperModel
 import com.android.wallpaper.picker.wallpapers.data.repository.CategoryWallpapersRepository
+import com.android.wallpaper.picker.wallpapers.domain.interactor.DirectWallpaperSetter
 import com.android.wallpaper.picker.wallpapers.ui.view.CategoryWallpapersFragment
 import com.android.wallpaper.util.ActivityUtils
 import com.android.wallpaper.util.CuratedPhotosTimeUtil
@@ -78,8 +75,6 @@ import javax.inject.Inject
 class CategoriesFragment : Hilt_CategoriesFragment() {
 
     @Inject lateinit var individualPickerFactory: IndividualPickerFactory
-    @Inject lateinit var persistentWallpaperModelRepository: PersistentWallpaperModelRepository
-    @Inject lateinit var multiPanesChecker: MultiPanesChecker
     @Inject lateinit var myPhotosStarterImpl: MyPhotosStarterImpl
     @Inject lateinit var wallpaperModelFactory: WallpaperModelFactory
     @Inject lateinit var colorUpdateViewModel: ColorUpdateViewModel
@@ -87,10 +82,10 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
     @Inject lateinit var curatedPhotosTimeUtil: CuratedPhotosTimeUtil
     @Inject lateinit var userEventLogger: UserEventLogger
     @Inject lateinit var categoryWallpapersRepository: CategoryWallpapersRepository
+    @Inject lateinit var directWallpaperSetter: DirectWallpaperSetter
     private lateinit var photoPickerLauncher: ActivityResultLauncher<Intent>
     private lateinit var extendedWallpaperEffectsLauncher: ActivityResultLauncher<Intent>
     private lateinit var pickMedia: ActivityResultLauncher<PickVisualMediaRequest>
-    private var shouldNavigateToExtendedWallpaperEffectsFromPhotoPicker = false
 
     // TODO: this may need to be scoped to fragment if the architecture changes
     private val categoriesViewModel by activityViewModels<CategoriesViewModel>()
@@ -109,10 +104,8 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
                 val context = context ?: return@registerForActivityResult
                 val wallpaperModel =
                     wallpaperModelFactory.getWallpaperModel(context, imageWallpaperInfo)
-                startPreviewActivity(
+                setWallpaperDirectly(
                     wallpaperModel = wallpaperModel,
-                    isCreativeCategories = false,
-                    shouldNavigateToExtendedWallpaperEffects = false,
                     setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
                 )
             }
@@ -129,10 +122,8 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
 
                 val wallpaperModel =
                     extractWallpaperModelFromResult(result.data!!, requireContext())
-                startPreviewActivity(
+                setWallpaperDirectly(
                     wallpaperModel = wallpaperModel,
-                    isCreativeCategories = false,
-                    shouldNavigateToExtendedWallpaperEffects = true,
                     setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
                 )
             }
@@ -146,11 +137,8 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
                 val context = context ?: return@registerForActivityResult
                 val wallpaperModel =
                     wallpaperModelFactory.getWallpaperModel(context, imageWallpaperInfo)
-                startPreviewActivity(
+                setWallpaperDirectly(
                     wallpaperModel = wallpaperModel,
-                    isCreativeCategories = false,
-                    shouldNavigateToExtendedWallpaperEffects =
-                        shouldNavigateToExtendedWallpaperEffectsFromPhotoPicker,
                     setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
                 )
             }
@@ -241,11 +229,8 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
                     )
                 }
                 is CategoriesViewModel.NavigationEvent.NavigateToPreviewScreen -> {
-                    startPreviewActivity(
+                    setWallpaperDirectly(
                         wallpaperModel = navigationEvent.wallpaperModel,
-                        isCreativeCategories =
-                            navigationEvent.categoryType == CategoryType.CreativeCategories,
-                        shouldNavigateToExtendedWallpaperEffects = false,
                         setWallpaperEntryPoint = navigationEvent.entryPoint,
                     )
                 }
@@ -257,25 +242,13 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
         return view
     }
 
-    private fun startPreviewActivity(
+    private fun setWallpaperDirectly(
         wallpaperModel: WallpaperModel,
-        isCreativeCategories: Boolean,
-        shouldNavigateToExtendedWallpaperEffects: Boolean,
         @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
     ) {
-        val screen = arguments?.getSerializable(DESTINATION_SCREEN, Screen::class.java)
-        val isDestinationHome = screen?.let { it == Screen.HOME_SCREEN } ?: true
-        persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
-        // TODO (b/432260350): Provide correct request code
-        ActivityUtils.startWallpaperPreviewActivity(
-            activity = requireActivity(),
-            isCreativeCategories = isCreativeCategories,
-            shouldNavigateToExtendedWallpaperEffects = shouldNavigateToExtendedWallpaperEffects,
-            isViewAsHome = isDestinationHome,
-            requestCode = CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
-            isMultiPanesEnabled = multiPanesChecker.isMultiPanesEnabled(requireContext()),
+        directWallpaperSetter.setWallpaper(
+            wallpaperModel = wallpaperModel,
             setWallpaperEntryPoint = setWallpaperEntryPoint,
-            wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
         )
     }
 
@@ -305,8 +278,6 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
         callback: (() -> Unit)?,
     ) {
         if (BaseFlags.get(requireContext()).isEnableAndroidPhotoPicker()) {
-            shouldNavigateToExtendedWallpaperEffectsFromPhotoPicker =
-                shouldNavigateToExtendedWallpaperEffects
             pickMedia.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
