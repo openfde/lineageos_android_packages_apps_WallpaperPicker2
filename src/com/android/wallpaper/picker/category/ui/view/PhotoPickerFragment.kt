@@ -35,17 +35,15 @@ import android.widget.photopicker.EmbeddedPhotoPickerFeatureInfo
 import android.widget.photopicker.EmbeddedPhotoPickerProvider
 import android.widget.photopicker.EmbeddedPhotoPickerProviderFactory
 import android.widget.photopicker.EmbeddedPhotoPickerSession
+import android.stats.style.StyleEnums
 import com.android.wallpaper.R
 import com.android.wallpaper.model.ImageWallpaperInfo
-import com.android.wallpaper.module.MultiPanesChecker
+import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.AppbarFragment
-import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
-import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
 import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
 import com.android.wallpaper.picker.data.WallpaperModel
-import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
-import com.android.wallpaper.util.ActivityUtils
+import com.android.wallpaper.picker.wallpapers.domain.interactor.DirectWallpaperSetter
 import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
 import com.android.wallpaper.util.converter.WallpaperModelFactory
 import com.google.android.material.appbar.AppBarLayout
@@ -63,8 +61,7 @@ class PhotoPickerFragment : Hilt_PhotoPickerFragment() {
 
     @Inject @ApplicationContext lateinit var appContext: Context
     @Inject lateinit var wallpaperModelFactory: WallpaperModelFactory
-    @Inject lateinit var persistentWallpaperModelRepository: PersistentWallpaperModelRepository
-    @Inject lateinit var multiPanesChecker: MultiPanesChecker
+    @Inject lateinit var directWallpaperSetter: DirectWallpaperSetter
     @Inject lateinit var colorUpdateViewModel: ColorUpdateViewModel
 
     private lateinit var embeddedPickerProvider: EmbeddedPhotoPickerProvider
@@ -207,7 +204,10 @@ class PhotoPickerFragment : Hilt_PhotoPickerFragment() {
                 context?.let { wallpaperModelFactory.getWallpaperModel(it, imageWallpaperInfo) }
 
             if (wallpaperModel != null) {
-                startWallpaperPreviewActivity(wallpaperModel, false)
+                setWallpaperDirectly(
+                    wallpaperModel = wallpaperModel,
+                    setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
+                )
             }
             Log.d(TAG, "Uri permission granted for: $uris")
         }
@@ -219,26 +219,19 @@ class PhotoPickerFragment : Hilt_PhotoPickerFragment() {
         }
     }
 
-    private fun startWallpaperPreviewActivity(
+    private fun setWallpaperDirectly(
         wallpaperModel: WallpaperModel,
-        isCreativeCategories: Boolean,
+        @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
     ) {
-        val appContext = requireContext()
-        val activity = requireActivity()
-        persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
-        val isMultiPanel = multiPanesChecker.isMultiPanesEnabled(appContext)
-        val previewIntent =
-            WallpaperPreviewActivity.intentBuilder(appContext, isAssetIdPresent = true)
-                .viewAsHome(true)
-                .newTask(isMultiPanel)
-                .refreshCategory(isCreativeCategories)
-                .navigateToExtendedEffects(navigateToExtendedWallpaperEffects ?: false)
-                .wallpaperLaunchSource(arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "")
-                .build()
-        ActivityUtils.startActivityForResultSafely(
-            activity,
-            previewIntent,
-            CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
+        directWallpaperSetter.setWallpaper(
+            wallpaperModel = wallpaperModel,
+            setWallpaperEntryPoint = setWallpaperEntryPoint,
+            onSuccess = {
+                // Back out of the embedded photo picker now that the wallpaper has been set.
+                if (isAdded) {
+                    parentFragmentManager.beginTransaction().remove(this).commit()
+                }
+            },
         )
     }
 

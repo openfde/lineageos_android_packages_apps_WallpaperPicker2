@@ -47,6 +47,13 @@ interface CategoryWallpapersInteractor {
      */
     val isRotationEnabled: Flow<Boolean>
 
+    /**
+     * A [Flow] that emits the collection id of the currently selected category.
+     *
+     * Emits `null` when no category is selected.
+     */
+    val categoryCollectionId: Flow<String?>
+
     /** Clears the selected category and wallpapers for the category */
     fun clearSelectedCategory()
 

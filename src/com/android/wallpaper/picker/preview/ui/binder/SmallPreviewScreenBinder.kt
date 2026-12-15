@@ -60,6 +60,7 @@ object SmallPreviewScreenBinder {
         onPreviewReady: ((Screen) -> Unit)? = null,
         onStartTransition: (() -> Unit)? = null,
         onPreviewSurfaceDestroyed: ((Screen) -> Unit)? = null,
+        onWallpaperSet: () -> Unit,
         navigate: (View) -> Unit,
     ): PreviewPagerBinder2.Binding {
         val previewPager = fragmentLayout.requireViewById<ClickableMotionLayout>(R.id.preview_pager)
@@ -216,7 +217,16 @@ object SmallPreviewScreenBinder {
                     viewModel.onNextButtonClicked.collect { onClicked ->
                         nextButton.setOnClickListener(
                             if (onClicked != null) {
-                                { onClicked() }
+                                {
+                                    // "Next page" applies the current wallpaper directly (with
+                                    // both the lock screen and the home screen selected), just
+                                    // like the apply button on the apply wallpaper screen, so no
+                                    // confirmation screen is shown.
+                                    mainScope.launch {
+                                        onClicked()
+                                        onWallpaperSet()
+                                    }
+                                }
                             } else {
                                 null
                             }

@@ -47,6 +47,12 @@ constructor(private val categoryWallpapersRepository: CategoryWallpapersReposito
                 (it?.commonCategoryData?.isRotationEnabled == true)
             }
 
+    override val categoryCollectionId: Flow<String?>
+        get() =
+            categoryWallpapersRepository.selectedCategoryModel.map {
+                it?.commonCategoryData?.collectionId
+            }
+
     override val isWallpapersFetching: StateFlow<Boolean>
         get() = categoryWallpapersRepository.isWallpapersFetching
 

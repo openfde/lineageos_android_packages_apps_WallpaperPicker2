@@ -329,7 +329,7 @@ class CategoryWallpapersViewModelTest {
         val category =
             categories?.get(0) as? CategoryWallpapersItemViewModel.PlainThumbnailsViewModelCategory
         val thumbnail = category?.thumbnails?.get(1)
-        val onClick = thumbnail?.getLaunchActivityIntent
+        val onClick = thumbnail?.onClick
 
         assertThat(onClick).isNotNull()
         onClick?.invoke()

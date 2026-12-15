@@ -16,14 +16,11 @@
 
 package com.android.wallpaper.picker.wallpapers.ui.view.compose
 
-import android.app.Activity
 import android.graphics.Point
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.AnimatedVisibility
@@ -72,7 +69,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +103,6 @@ import com.android.wallpaper.picker.wallpapers.ui.view.viewmodel.CategoryWallpap
 import com.android.wallpaper.picker.wallpapers.ui.view.viewmodel.CategoryWallpapersItemViewModel
 import com.android.wallpaper.util.ResourceUtils
 import com.android.wallpaper.util.SizeCalculator
-import kotlinx.coroutines.launch
 
 /** Scale factor used to calculate the height of template tiles */
 private const val TILE_HEIGHT_SCALE_FACTOR: Float = 1.2f
@@ -147,7 +142,11 @@ fun WallpapersScreenContent(
     var expanded by remember { mutableStateOf(true) }
     val horizontalPadding = dimensionResource(R.dimen.grid_item_start)
 
-    val columnCount = rememberColumnCount()
+    val baseColumnCount = rememberColumnCount()
+    // Collections such as the built-in gradient / solid color ones render their (square) items
+    // at half the regular size, which means twice as many columns in the grid.
+    val columnCount =
+        if (viewModel.useSmallItemGrid) baseColumnCount * 2 else baseColumnCount
 
     Column(
         modifier =
@@ -569,18 +568,6 @@ fun AssetImageView(
 ) {
     val context = LocalContext.current
 
-    val coroutineScope = rememberCoroutineScope()
-
-    val launcher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.StartActivityForResult(),
-            onResult = { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    coroutineScope.launch { viewModel.dismissScreen() }
-                }
-            },
-        )
-
     AndroidView(
         factory = { ctx ->
             ImageView(ctx).apply {
@@ -600,10 +587,6 @@ fun AssetImageView(
                 ResourceUtils.getColorAttr(context, android.R.attr.colorSecondary),
             )
         },
-        modifier =
-            modifier.clickable {
-                val intent = thumbnail.getLaunchActivityIntent?.invoke()
-                intent?.let { launcher.launch(it) }
-            },
+        modifier = modifier.clickable { thumbnail.onClick?.invoke() },
     )
 }

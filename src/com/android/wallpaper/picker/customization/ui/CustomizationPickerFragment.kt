@@ -99,6 +99,7 @@ import com.android.wallpaper.picker.di.modules.MainDispatcher
 import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
 import com.android.wallpaper.picker.preview.ui.view.ClickableMotionLayout
 import com.android.wallpaper.picker.wallpapers.data.repository.CategoryWallpapersRepository
+import com.android.wallpaper.picker.wallpapers.domain.interactor.DirectWallpaperSetter
 import com.android.wallpaper.picker.wallpapers.ui.view.CategoryWallpapersFragment
 import com.android.wallpaper.util.ActivityUtils
 import com.android.wallpaper.util.CuratedPhotosTimeUtil
@@ -138,6 +139,7 @@ class CustomizationPickerFragment :
     @Inject lateinit var myPhotosStarterImpl: MyPhotosStarterImpl
     @Inject lateinit var iconStyleViewUtil: IconStyleViewUtil
     @Inject lateinit var categoryWallpapersRepository: CategoryWallpapersRepository
+    @Inject lateinit var directWallpaperSetter: DirectWallpaperSetter
 
     private val customizationPickerViewModel: CustomizationPickerViewModel2 by viewModels()
 
@@ -811,18 +813,7 @@ class CustomizationPickerFragment :
                 activity?.startActivity(Intent(Settings.ACTION_LOCKSCREEN_NOTIFICATIONS_SETTINGS))
             },
             navigateToPreviewScreen = { wallpaperModel, setEntryPoint ->
-                persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
-                ActivityUtils.startWallpaperPreviewActivity(
-                    activity = requireActivity(),
-                    isCreativeCategories = false,
-                    shouldNavigateToExtendedWallpaperEffects = false,
-                    isViewAsHome = !isDesktopUi,
-                    requestCode =
-                        CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
-                    isMultiPanesEnabled = multiPanesChecker.isMultiPanesEnabled(requireContext()),
-                    setWallpaperEntryPoint = setEntryPoint,
-                    wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
-                )
+                setWallpaperFromItem(wallpaperModel, setEntryPoint)
             },
             navigateToPackThemeActivity = { intent -> context?.startActivity(intent) },
             navigateToScreenSaverSettingsActivity = {
@@ -1147,6 +1138,22 @@ class CustomizationPickerFragment :
                 customizationPickerViewModel.setPreviewReady(previewScreen, false)
             },
             clockViewFactory = clockViewFactory,
+        )
+    }
+
+    /**
+     * Sets the wallpaper directly from an item tapped in the customization picker, without going
+     * through [WallpaperPreviewActivity]. The (potentially expensive) bitmap decoding and wallpaper
+     * applying are performed asynchronously on the background scope by [DirectWallpaperSetter] so
+     * the UI stays responsive.
+     */
+    private fun setWallpaperFromItem(
+        wallpaperModel: WallpaperModel,
+        @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
+    ) {
+        directWallpaperSetter.setWallpaper(
+            wallpaperModel = wallpaperModel,
+            setWallpaperEntryPoint = setWallpaperEntryPoint,
         )
     }
 

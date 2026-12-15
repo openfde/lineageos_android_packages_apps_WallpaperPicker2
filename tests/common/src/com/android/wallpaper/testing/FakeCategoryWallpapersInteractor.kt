@@ -160,6 +160,9 @@ class FakeCategoryWallpapersInteractor @Inject constructor() : CategoryWallpaper
     override val isRotationEnabled: StateFlow<Boolean>
         get() = MutableStateFlow(false)
 
+    override val categoryCollectionId: StateFlow<String?>
+        get() = MutableStateFlow("testCollectionId")
+
     private val _selectedCategoryWallpapers = MutableStateFlow(fakeWallpapers)
     override val selectedCategoryWallpapers: StateFlow<List<WallpaperModel>> =
         _selectedCategoryWallpapers.asStateFlow()

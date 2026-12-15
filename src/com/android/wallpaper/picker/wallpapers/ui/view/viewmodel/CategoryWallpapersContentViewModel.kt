@@ -23,11 +23,15 @@ package com.android.wallpaper.picker.wallpapers.ui.view.viewmodel
  *   for the current category.
  * @property wallpaperItems A list of [CategoryWallpapersItemViewModel] representing the various
  *   sections or items displayed on the screen.
+ * @property useSmallItemGrid Whether the grid items on this screen should be rendered at half
+ *   the regular size (e.g. the built-in gradient / solid color collections, which show a dense
+ *   grid of color swatches).
  */
 data class CategoryWallpapersContentViewModel(
     val rotationEnabled: Boolean,
     val title: String,
     val wallpaperItems: List<CategoryWallpapersItemViewModel>,
+    val useSmallItemGrid: Boolean = false,
     // temporary flag to gate UI changes
     val isNewUIEnabled: Boolean = false,
     val dismissScreen: (suspend () -> Unit),

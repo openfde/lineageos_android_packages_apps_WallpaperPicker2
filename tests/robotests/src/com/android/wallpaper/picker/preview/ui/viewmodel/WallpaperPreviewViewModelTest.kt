@@ -34,6 +34,7 @@ import com.android.wallpaper.picker.BasePreviewActivity.EXTRA_VIEW_AS_HOME
 import com.android.wallpaper.picker.BasePreviewActivity.EXTRA_WALLPAPER_INFO
 import com.android.wallpaper.picker.BasePreviewActivity.IS_ASSET_ID_PRESENT
 import com.android.wallpaper.picker.BasePreviewActivity.IS_NEW_TASK
+import com.android.wallpaper.picker.customization.shared.model.WallpaperDestination
 import com.android.wallpaper.picker.data.WallpaperModel
 import com.android.wallpaper.picker.di.modules.HomeScreenPreviewUtils
 import com.android.wallpaper.picker.di.modules.LockScreenPreviewUtils
@@ -186,8 +187,6 @@ class WallpaperPreviewViewModelTest {
         testScope.runTest {
             val currentPreviewScreen =
                 collectLastValue(wallpaperPreviewViewModel.currentPreviewScreen)
-            val onNextButtonClicked =
-                collectLastValue(wallpaperPreviewViewModel.onNextButtonClicked)
             val model =
                 WallpaperModelUtils.getStaticWallpaperModel(
                     wallpaperId = "testId",
@@ -196,7 +195,7 @@ class WallpaperPreviewViewModelTest {
             wallpaperPreviewRepository.setWallpaperModel(model)
             executePendingWork(this)
             // Navigates to apply wallpaper screen
-            onNextButtonClicked()?.invoke()
+            wallpaperPreviewViewModel.prepareApplyWallpaperScreen()
 
             val handled = wallpaperPreviewViewModel.handleBackPressed()
 
@@ -209,8 +208,6 @@ class WallpaperPreviewViewModelTest {
         testScope.runTest {
             val shouldEnableClickOnPager =
                 collectLastValue(wallpaperPreviewViewModel.shouldEnableClickOnPager)
-            val onNextButtonClicked =
-                collectLastValue(wallpaperPreviewViewModel.onNextButtonClicked)
             val model =
                 WallpaperModelUtils.getStaticWallpaperModel(
                     wallpaperId = "testId",
@@ -219,7 +216,7 @@ class WallpaperPreviewViewModelTest {
             wallpaperPreviewRepository.setWallpaperModel(model)
             executePendingWork(this)
             // Navigates to apply wallpaper screen
-            onNextButtonClicked()?.invoke()
+            wallpaperPreviewViewModel.prepareApplyWallpaperScreen()
 
             assertThat(shouldEnableClickOnPager()).isTrue()
         }
@@ -229,8 +226,14 @@ class WallpaperPreviewViewModelTest {
     fun onFullPreviewScreen_shouldNotEnableClickOnPager() = testScope.runTest {}
 
     @Test
-    fun clickNextButton_setsApplyWallpaperScreen() =
+    fun clickNextButton_appliesWallpaperDirectly() =
         testScope.runTest {
+            val currentPreviewScreen =
+                collectLastValue(wallpaperPreviewViewModel.currentPreviewScreen)
+            val isSetWallpaperProgressBarVisible =
+                collectLastValue(wallpaperPreviewViewModel.isSetWallpaperProgressBarVisible)
+            val selectedScreens =
+                collectLastValue(wallpaperPreviewViewModel.setWallpaperDialogSelectedScreens)
             val onNextButtonClicked =
                 collectLastValue(wallpaperPreviewViewModel.onNextButtonClicked)
             val model =
@@ -241,10 +244,14 @@ class WallpaperPreviewViewModelTest {
             wallpaperPreviewRepository.setWallpaperModel(model)
             executePendingWork(this)
 
+            // The "next page" button applies the wallpaper directly, without navigating to the
+            // apply wallpaper confirmation screen.
             onNextButtonClicked()?.invoke()
 
-            assertThat(wallpaperPreviewViewModel.currentPreviewScreen.value)
-                .isEqualTo(PreviewScreen.APPLY_WALLPAPER)
+            assertThat(wallpaperClient.wallpapersSet[WallpaperDestination.BOTH]).isEqualTo(model)
+            assertThat(currentPreviewScreen()).isEqualTo(PreviewScreen.SMALL_PREVIEW)
+            assertThat(isSetWallpaperProgressBarVisible()).isTrue()
+            assertThat(selectedScreens()).containsAtLeast(Screen.HOME_SCREEN, Screen.LOCK_SCREEN)
         }
 
     @Test
@@ -273,8 +280,6 @@ class WallpaperPreviewViewModelTest {
         testScope.runTest {
             val onCancelButtonClicked =
                 collectLastValue(wallpaperPreviewViewModel.onCancelButtonClicked)
-            val onNextButtonClicked =
-                collectLastValue(wallpaperPreviewViewModel.onNextButtonClicked)
             val model =
                 WallpaperModelUtils.getStaticWallpaperModel(
                     wallpaperId = "testId",
@@ -283,7 +288,7 @@ class WallpaperPreviewViewModelTest {
             wallpaperPreviewRepository.setWallpaperModel(model)
             executePendingWork(this)
             // Navigates to apply wallpaper screen
-            onNextButtonClicked()?.invoke()
+            wallpaperPreviewViewModel.prepareApplyWallpaperScreen()
 
             onCancelButtonClicked()?.invoke()
 
@@ -294,8 +299,6 @@ class WallpaperPreviewViewModelTest {
     @Test
     fun navigatesUpOnApplyWallpaperScreen_setsSmallPreviewScreen() =
         testScope.runTest {
-            val onNextButtonClicked =
-                collectLastValue(wallpaperPreviewViewModel.onNextButtonClicked)
             val model =
                 WallpaperModelUtils.getStaticWallpaperModel(
                     wallpaperId = "testId",
@@ -304,7 +307,7 @@ class WallpaperPreviewViewModelTest {
             wallpaperPreviewRepository.setWallpaperModel(model)
             executePendingWork(this)
             // Navigates to apply wallpaper screen
-            onNextButtonClicked()?.invoke()
+            wallpaperPreviewViewModel.prepareApplyWallpaperScreen()
 
             val shouldHandleBackPress = wallpaperPreviewViewModel.handleBackPressed()
 

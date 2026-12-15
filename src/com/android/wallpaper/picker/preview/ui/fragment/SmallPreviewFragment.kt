@@ -200,52 +200,18 @@ class SmallPreviewFragment : Hilt_SmallPreviewFragment() {
             }
         }
         setUpToolbar(currentView, /* upArrow= */ true, /* transparentToolbar= */ true)
-        bindScreenPreview(
-            currentView,
-            isFirstBindingDeferred,
-            isFoldable,
-            lockPreviewShades,
-            homePreviewShades,
-            onPreviewReady = { previewScreen ->
-                wallpaperPreviewViewModel.setPreviewReady(previewScreen, true)
-            },
-            onStartTransition = { startPostponedEnterTransition() },
-            onPreviewSurfaceDestroyed = { previewScreen ->
-                wallpaperPreviewViewModel.setPreviewReady(previewScreen, false)
-            },
-        )
-        bindPreviewActions(currentView, smallPreview)
-
-        requireActivity().onBackPressedDispatcher.let {
-            it.addCallback(owner = viewLifecycleOwner) {
-                isEnabled = wallpaperPreviewViewModel.handleBackPressed()
-                if (!isEnabled) {
-                    if (
-                        arguments?.getBoolean(
-                            WallpaperPreviewActivity.HIDE_SURFACES_FOR_EXIT_TRANSITION
-                        ) == true
-                    ) {
-                        surfacesBinding?.hideSurfaces()
-                    }
-                    it.onBackPressed()
-                }
-            }
-        }
         /**
          * We need to keep the reference shortly, because the activity will be forced to restart due
          * to the theme color update from the system wallpaper change. The activityReference is used
          * to kill [WallpaperPreviewActivity].
          */
         val activityReference = activity
-        checkNotNull(previewPager)
-        ApplyWallpaperScreenBinder.bind(
-            previewPager = previewPager,
-            viewModel = wallpaperPreviewViewModel,
-            lifecycleOwner = viewLifecycleOwner,
-            mainScope = mainScope,
-            isFoldable = isFoldable,
-            wallpaperConnectionUtils = wallpaperConnectionUtils,
-        ) {
+
+        // Called after the current wallpaper has been applied. Tapping "next page" on the small
+        // preview screen applies the wallpaper directly (with both the lock screen and the home
+        // screen selected by default), so this same callback is shared with the apply wallpaper
+        // screen.
+        val onWallpaperSet: () -> Unit = {
             Toast.makeText(context, R.string.wallpaper_set_successfully_message, Toast.LENGTH_SHORT)
                 .show()
             // should invalidate live wallpaper cache for any wallpaper that is set
@@ -276,6 +242,50 @@ class SmallPreviewFragment : Hilt_SmallPreviewFragment() {
                 }
                 activityReference.finish()
             }
+        }
+
+        bindScreenPreview(
+            currentView,
+            isFirstBindingDeferred,
+            isFoldable,
+            lockPreviewShades,
+            homePreviewShades,
+            onPreviewReady = { previewScreen ->
+                wallpaperPreviewViewModel.setPreviewReady(previewScreen, true)
+            },
+            onStartTransition = { startPostponedEnterTransition() },
+            onPreviewSurfaceDestroyed = { previewScreen ->
+                wallpaperPreviewViewModel.setPreviewReady(previewScreen, false)
+            },
+            onWallpaperSet = onWallpaperSet,
+        )
+        bindPreviewActions(currentView, smallPreview)
+
+        requireActivity().onBackPressedDispatcher.let {
+            it.addCallback(owner = viewLifecycleOwner) {
+                isEnabled = wallpaperPreviewViewModel.handleBackPressed()
+                if (!isEnabled) {
+                    if (
+                        arguments?.getBoolean(
+                            WallpaperPreviewActivity.HIDE_SURFACES_FOR_EXIT_TRANSITION
+                        ) == true
+                    ) {
+                        surfacesBinding?.hideSurfaces()
+                    }
+                    it.onBackPressed()
+                }
+            }
+        }
+        checkNotNull(previewPager)
+        ApplyWallpaperScreenBinder.bind(
+            previewPager = previewPager,
+            viewModel = wallpaperPreviewViewModel,
+            lifecycleOwner = viewLifecycleOwner,
+            mainScope = mainScope,
+            isFoldable = isFoldable,
+            wallpaperConnectionUtils = wallpaperConnectionUtils,
+        ) {
+            onWallpaperSet()
         }
 
         val dialogView = inflater.inflate(R.layout.set_wallpaper_progress_dialog_view, null)
@@ -438,6 +448,7 @@ class SmallPreviewFragment : Hilt_SmallPreviewFragment() {
         onPreviewReady: ((Screen) -> Unit)? = null,
         onStartTransition: (() -> Unit)? = null,
         onPreviewSurfaceDestroyed: ((Screen) -> Unit)? = null,
+        onWallpaperSet: () -> Unit,
     ) {
         surfacesBinding =
             SmallPreviewScreenBinder.bind(
@@ -456,6 +467,7 @@ class SmallPreviewFragment : Hilt_SmallPreviewFragment() {
                     onPreviewReady = onPreviewReady,
                     onStartTransition = onStartTransition,
                     onPreviewSurfaceDestroyed = onPreviewSurfaceDestroyed,
+                    onWallpaperSet = onWallpaperSet,
                 ) { sharedElement ->
                     lockPreviewShades?.forEach { it.isGone = true }
                     homePreviewShades?.forEach { it.isGone = true }

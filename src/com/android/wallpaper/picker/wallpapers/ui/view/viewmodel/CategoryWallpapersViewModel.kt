@@ -21,22 +21,20 @@ import android.app.WallpaperManager
 import android.app.WallpaperManager.FLAG_LOCK
 import android.app.WallpaperManager.FLAG_SYSTEM
 import android.content.Context
+import android.stats.style.StyleEnums
 import android.text.TextUtils
 import android.util.ArraySet
 import android.util.Log
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.model.WallpaperRotationInitializer.NETWORK_PREFERENCE_CELLULAR_OK
 import com.android.wallpaper.model.WallpaperRotationInitializer.NETWORK_PREFERENCE_WIFI_ONLY
-import com.android.wallpaper.module.MultiPanesChecker
 import com.android.wallpaper.module.WallpaperPreferences
 import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
 import com.android.wallpaper.picker.data.WallpaperModel
-import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
 import com.android.wallpaper.picker.wallpapers.domain.interactor.CategoryWallpapersInteractor
-import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
+import com.android.wallpaper.picker.wallpapers.domain.interactor.DirectWallpaperSetter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -60,12 +58,9 @@ constructor(
     private val persistentWallpaperModelRepository: PersistentWallpaperModelRepository,
     private val wallpaperManager: WallpaperManager,
     private val wallpaperPreferences: WallpaperPreferences,
-    private val multiPanesChecker: MultiPanesChecker,
-    savedStateHandle: SavedStateHandle,
+    private val directWallpaperSetter: DirectWallpaperSetter,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
-
-    private val launchSource: String? = savedStateHandle[WALLPAPER_LAUNCH_SOURCE]
 
     private val _showRotationDialog = MutableStateFlow(false)
     /**
@@ -105,7 +100,8 @@ constructor(
             categoryWallpapersInteractor.selectedCategoryWallpapers,
             categoryWallpapersInteractor.categoryTitle,
             categoryWallpapersInteractor.isRotationEnabled,
-        ) { wallpapers, title, isRotationEnabled ->
+            categoryWallpapersInteractor.categoryCollectionId,
+        ) { wallpapers, title, isRotationEnabled, collectionId ->
             if (DEBUG) {
                 Log.d(TAG, "WallpaperModels: ${wallpapers.size}")
             }
@@ -151,17 +147,7 @@ constructor(
                                 thumbnailAsset = it.commonWallpaperData.thumbAsset,
                                 title = it.commonWallpaperData.title,
                                 contentDescription = it.commonWallpaperData.title,
-                                getLaunchActivityIntent = {
-                                    persistentWallpaperModelRepository.setWallpaperModel(it)
-                                    val previewIntent =
-                                        WallpaperPreviewActivity.intentBuilder(context, true)
-                                            .refreshCategory(true)
-                                            .newTask(multiPanesChecker.isMultiPanesEnabled(context))
-                                            .navigateToExtendedEffects(false)
-                                            .wallpaperLaunchSource(launchSource)
-                                            .build()
-                                    return@ThumbnailsViewModelCategory previewIntent
-                                },
+                                onClick = { setWallpaperFromThumbnail(it) },
                             )
                         }
                     items?.let {
@@ -203,25 +189,7 @@ constructor(
                                 isDownloadable =
                                     (it as? WallpaperModel.StaticWallpaperModel)
                                         ?.downloadableWallpaperData != null,
-                                getLaunchActivityIntent = {
-                                    persistentWallpaperModelRepository.setWallpaperModel(it)
-                                    val builder =
-                                        WallpaperPreviewActivity.intentBuilder(context, true)
-                                            .refreshCategory(true)
-                                            .newTask(multiPanesChecker.isMultiPanesEnabled(context))
-                                            .navigateToExtendedEffects(false)
-                                            .wallpaperLaunchSource(launchSource)
-                                    val previewIntent =
-                                        if (it is WallpaperModel.StaticWallpaperModel) {
-                                            // Directly applicable (gradient / solid / on-device)
-                                            // wallpapers jump straight to the "apply wallpaper"
-                                            // screen, skipping the small preview scene.
-                                            builder.skipPreview(true).build()
-                                        } else {
-                                            builder.build()
-                                        }
-                                    return@ThumbnailsViewModelCategory previewIntent
-                                },
+                                onClick = { setWallpaperFromThumbnail(it) },
                             )
                         }
                     val isResizeable: Boolean =
@@ -257,6 +225,7 @@ constructor(
 
             return@combine CategoryWallpapersContentViewModel(
                 rotationEnabled = isRotationEnabled,
+                useSmallItemGrid = collectionId in SMALL_ITEM_GRID_COLLECTION_IDS,
                 isNewUIEnabled = isNewUIEnabled,
                 onRotationStart = { startRotation() },
                 onShowRotationDialog = { onRotationStartClick() },
@@ -267,6 +236,20 @@ constructor(
                 dismissScreen = { _dismissScreenEvent.emit(Unit) },
             )
         }
+
+    /**
+     * Sets the tapped thumbnail wallpaper directly on both the home and lock screens, without
+     * showing the wallpaper preview activity. After a successful set the current screen is
+     * dismissed, mirroring the previous "apply in preview" flow minus the preview step itself.
+     */
+    private fun setWallpaperFromThumbnail(wallpaperModel: WallpaperModel) {
+        persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
+        directWallpaperSetter.setWallpaper(
+            wallpaperModel = wallpaperModel,
+            setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
+            onSuccess = { viewModelScope.launch { _dismissScreenEvent.emit(Unit) } },
+        )
+    }
 
     /** This method identifies whether the group of wallpapers are templates */
     private fun isTemplateGroup(
@@ -398,5 +381,11 @@ constructor(
         const val DEFAULT_GROUP = "default_group"
 
         const val MIN_THUMBNAILS_RESIZE_GRID: Int = 8
+
+        /**
+         * Collection ids (see `res/xml/wallpapers.xml`) whose grid items are rendered at half
+         * the regular size: the built-in gradient and solid color collections.
+         */
+        private val SMALL_ITEM_GRID_COLLECTION_IDS = setOf("builtin_gradient", "builtin_solid")
     }
 }
